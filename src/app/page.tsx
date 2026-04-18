@@ -1,9 +1,15 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import MetadataSection from '@/components/MetadataSection'
 import StepsSection from '@/components/StepsSection'
 import ReferencesSection from '@/components/ReferencesSection'
+import DraftsDrawer, {
+  type DraftEntry,
+  deleteDraft,
+  loadAllDrafts,
+  saveDraft,
+} from '@/components/DraftsDrawer'
 import type { Step, Reference } from '@/types'
 
 function generateId() {
@@ -20,12 +26,25 @@ export default function TaskCapturePage() {
   const [date, setDate] = useState(todayISO)
   const [steps, setSteps] = useState<Step[]>([])
   const [references, setReferences] = useState<Reference[]>([])
+
+  const [drafts, setDrafts] = useState<DraftEntry[]>([])
+  const [drawerOpen, setDrawerOpen] = useState(false)
+  const [confirmLoad, setConfirmLoad] = useState<DraftEntry | null>(null)
+
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'info' } | null>(null)
+
+  // Load draft list from localStorage on mount (client-only)
+  useEffect(() => {
+    setDrafts(loadAllDrafts())
+  }, [])
 
   function showToast(message: string, type: 'success' | 'info' = 'success') {
     setToast({ message, type })
     setTimeout(() => setToast(null), 3000)
   }
+
+  const hasUnsavedContent =
+    taskName.trim() || technicianName.trim() || steps.length > 0 || references.length > 0
 
   /* ---- metadata ---- */
   function handleMetaChange(field: 'taskName' | 'technicianName' | 'date', value: string) {
@@ -36,7 +55,10 @@ export default function TaskCapturePage() {
 
   /* ---- steps ---- */
   function handleAddStep() {
-    setSteps((prev) => [...prev, { id: generateId(), description: '', image: null, imageName: null }])
+    setSteps((prev) => [
+      ...prev,
+      { id: generateId(), description: '', image: null, imageName: null },
+    ])
   }
 
   function handleUpdateStep(id: string, field: 'description', value: string) {
@@ -54,7 +76,9 @@ export default function TaskCapturePage() {
   }
 
   function handleImageRemove(id: string) {
-    setSteps((prev) => prev.map((s) => (s.id === id ? { ...s, image: null, imageName: null } : s)))
+    setSteps((prev) =>
+      prev.map((s) => (s.id === id ? { ...s, image: null, imageName: null } : s))
+    )
   }
 
   /* ---- references ---- */
@@ -66,13 +90,46 @@ export default function TaskCapturePage() {
     setReferences((prev) => prev.filter((r) => r.id !== id))
   }
 
-  /* ---- actions ---- */
+  /* ---- drafts ---- */
   function handleSaveDraft() {
-    const draft = { taskName, technicianName, date, steps, references }
-    localStorage.setItem('svt-task-draft', JSON.stringify(draft))
-    showToast('Draft saved to local storage.', 'info')
+    const label = taskName.trim() || 'Untitled task'
+    saveDraft({ label, data: { taskName, technicianName, date, steps, references } })
+    const updated = loadAllDrafts()
+    setDrafts(updated)
+    showToast(`Draft "${label}" saved.`, 'info')
   }
 
+  function handleOpenDrafts() {
+    setDrafts(loadAllDrafts())
+    setDrawerOpen(true)
+  }
+
+  function handleRequestLoad(draft: DraftEntry) {
+    if (hasUnsavedContent) {
+      setConfirmLoad(draft)
+    } else {
+      applyDraft(draft)
+    }
+  }
+
+  function applyDraft(draft: DraftEntry) {
+    const { data } = draft
+    setTaskName(data.taskName)
+    setTechnicianName(data.technicianName)
+    setDate(data.date)
+    setSteps(data.steps)
+    setReferences(data.references)
+    setDrawerOpen(false)
+    setConfirmLoad(null)
+    showToast(`Loaded "${draft.data.taskName || 'Untitled task'}"`)
+  }
+
+  function handleDeleteDraft(draftId: string) {
+    deleteDraft(draftId)
+    setDrafts(loadAllDrafts())
+  }
+
+  /* ---- export ---- */
   function handleSubmit() {
     if (!taskName.trim() || !technicianName.trim()) {
       showToast('Please fill in Task Name and Technician Name before submitting.', 'info')
@@ -95,11 +152,27 @@ export default function TaskCapturePage() {
       {/* Top bar */}
       <header className="bg-surface sticky top-0 z-20 flex justify-between items-center px-6 py-4 border-b border-outline-variant/20 shrink-0">
         <span className="text-lg font-bold tracking-tighter text-on-surface font-headline">
-          Industrial Precision
+          Servo Valve Technology
         </span>
-        <div className="flex items-center gap-2 text-on-surface-variant text-sm font-label">
-          <span className="material-symbols-outlined text-[1.25rem] text-primary">engineering</span>
-          SVT Task Capture
+        <div className="flex items-center gap-3">
+          <button
+            className="relative flex items-center gap-1.5 text-on-surface-variant hover:text-primary text-sm font-label transition-colors px-3 py-1.5 rounded-lg hover:bg-surface-container-high"
+            onClick={handleOpenDrafts}
+          >
+            <span className="material-symbols-outlined text-[1.125rem]">folder_open</span>
+            Saved Drafts
+            {drafts.length > 0 && (
+              <span className="ml-1 bg-primary text-on-primary text-[0.65rem] font-bold font-label rounded-full w-4 h-4 flex items-center justify-center leading-none">
+                {drafts.length > 9 ? '9+' : drafts.length}
+              </span>
+            )}
+          </button>
+          <div className="flex items-center gap-2 text-on-surface-variant text-sm font-label">
+            <span className="material-symbols-outlined text-[1.25rem] text-primary">
+              engineering
+            </span>
+            Shop User
+          </div>
         </div>
       </header>
 
@@ -118,15 +191,12 @@ export default function TaskCapturePage() {
 
           {/* Main card */}
           <div className="bg-surface-container-low rounded-xl p-8 lg:p-12 mb-8">
-            {/* Section 1 — Metadata */}
             <MetadataSection
               taskName={taskName}
               technicianName={technicianName}
               date={date}
               onChange={handleMetaChange}
             />
-
-            {/* Section 2 — Steps */}
             <StepsSection
               steps={steps}
               onAdd={handleAddStep}
@@ -135,8 +205,6 @@ export default function TaskCapturePage() {
               onImageUpload={handleImageUpload}
               onImageRemove={handleImageRemove}
             />
-
-            {/* Section 3 — References */}
             <ReferencesSection
               references={references}
               onAdd={handleAddReference}
@@ -161,6 +229,54 @@ export default function TaskCapturePage() {
           </div>
         </div>
       </main>
+
+      {/* Drafts drawer */}
+      <DraftsDrawer
+        open={drawerOpen}
+        drafts={drafts}
+        onClose={() => setDrawerOpen(false)}
+        onLoad={handleRequestLoad}
+        onDelete={handleDeleteDraft}
+      />
+
+      {/* Confirm overwrite dialog */}
+      {confirmLoad && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-6 bg-black/40">
+          <div className="bg-surface rounded-xl shadow-xl max-w-sm w-full p-8 flex flex-col gap-5">
+            <div className="flex items-start gap-3">
+              <span className="material-symbols-outlined text-primary text-[1.5rem] shrink-0 mt-0.5">
+                warning
+              </span>
+              <div>
+                <h3 className="font-headline font-semibold text-on-surface mb-1">
+                  Replace current form?
+                </h3>
+                <p className="text-on-surface-variant text-sm font-body">
+                  Loading{' '}
+                  <span className="font-semibold text-on-surface">
+                    &ldquo;{confirmLoad.data.taskName || 'Untitled task'}&rdquo;
+                  </span>{' '}
+                  will overwrite your current unsaved content.
+                </p>
+              </div>
+            </div>
+            <div className="flex justify-end gap-3">
+              <button
+                className="px-5 py-2 rounded-lg bg-secondary-container text-on-secondary-container font-body text-sm hover:bg-secondary-dim hover:text-white transition-colors"
+                onClick={() => setConfirmLoad(null)}
+              >
+                Cancel
+              </button>
+              <button
+                className="px-5 py-2 rounded-lg bg-gradient-to-r from-primary to-primary-dim text-on-primary font-body text-sm hover:opacity-90 transition-opacity"
+                onClick={() => applyDraft(confirmLoad)}
+              >
+                Load Draft
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Toast */}
       {toast && (
