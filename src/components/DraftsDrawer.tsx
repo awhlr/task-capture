@@ -28,7 +28,6 @@ export function saveDraft(entry: Omit<DraftEntry, 'draftId' | 'savedAt'>): Draft
     draftId: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
     savedAt: new Date().toISOString(),
   }
-  // Keep latest 20 drafts
   const updated = [newEntry, ...drafts].slice(0, 20)
   localStorage.setItem(STORAGE_KEY, JSON.stringify(updated))
   return newEntry
@@ -112,9 +111,8 @@ export default function DraftsDrawer({ open, drafts, onClose, onLoad, onDelete }
             drafts.map((draft) => (
               <div
                 key={draft.draftId}
-                className="bg-surface-container-low rounded-xl p-4 hover:bg-surface-container transition-colors group"
+                className="bg-surface-container-low rounded-xl p-4 hover:bg-surface-container transition-colors"
               >
-                {/* Task name + label */}
                 <div className="flex items-start justify-between gap-2 mb-1">
                   <p className="font-headline font-semibold text-on-surface text-sm leading-tight truncate">
                     {draft.data.taskName || (
@@ -126,17 +124,14 @@ export default function DraftsDrawer({ open, drafts, onClose, onLoad, onDelete }
                   </span>
                 </div>
 
-                {/* Technician + date */}
                 <p className="text-on-surface-variant text-xs font-body mb-1 truncate">
                   {draft.data.technicianName || 'No technician'} · {draft.data.date || '—'}
                 </p>
 
-                {/* Saved timestamp */}
                 <p className="text-outline text-[0.7rem] font-label mb-3">
                   Saved {formatDate(draft.savedAt)}
                 </p>
 
-                {/* Actions */}
                 <div className="flex items-center gap-2">
                   <button
                     className="flex-1 flex items-center justify-center gap-1.5 bg-gradient-to-r from-primary to-primary-dim text-on-primary rounded-lg px-3 py-2 text-sm font-label font-medium hover:opacity-90 transition-opacity"
@@ -158,7 +153,6 @@ export default function DraftsDrawer({ open, drafts, onClose, onLoad, onDelete }
           )}
         </div>
 
-        {/* Footer count */}
         {drafts.length > 0 && (
           <div className="px-6 py-3 border-t border-outline-variant/20 shrink-0">
             <p className="text-outline text-xs font-label text-center">

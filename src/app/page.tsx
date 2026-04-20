@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import MetadataSection from '@/components/MetadataSection'
 import StepsSection from '@/components/StepsSection'
 import ReferencesSection from '@/components/ReferencesSection'
+import ExportModal from '@/components/ExportModal'
 import DraftsDrawer, {
   type DraftEntry,
   deleteDraft,
@@ -31,9 +32,9 @@ export default function TaskCapturePage() {
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [confirmLoad, setConfirmLoad] = useState<DraftEntry | null>(null)
 
+  const [exportedFileName, setExportedFileName] = useState<string | null>(null)
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'info' } | null>(null)
 
-  // Load draft list from localStorage on mount (client-only)
   useEffect(() => {
     setDrafts(loadAllDrafts())
   }, [])
@@ -46,14 +47,14 @@ export default function TaskCapturePage() {
   const hasUnsavedContent =
     taskName.trim() || technicianName.trim() || steps.length > 0 || references.length > 0
 
-  /* ---- metadata ---- */
+  /* ── Metadata ── */
   function handleMetaChange(field: 'taskName' | 'technicianName' | 'date', value: string) {
     if (field === 'taskName') setTaskName(value)
     else if (field === 'technicianName') setTechnicianName(value)
     else setDate(value)
   }
 
-  /* ---- steps ---- */
+  /* ── Steps ── */
   function handleAddStep() {
     setSteps((prev) => [
       ...prev,
@@ -81,7 +82,7 @@ export default function TaskCapturePage() {
     )
   }
 
-  /* ---- references ---- */
+  /* ── References ── */
   function handleAddReference(ref: Reference) {
     setReferences((prev) => [...prev, ref])
   }
@@ -90,12 +91,11 @@ export default function TaskCapturePage() {
     setReferences((prev) => prev.filter((r) => r.id !== id))
   }
 
-  /* ---- drafts ---- */
+  /* ── Drafts ── */
   function handleSaveDraft() {
     const label = taskName.trim() || 'Untitled task'
     saveDraft({ label, data: { taskName, technicianName, date, steps, references } })
-    const updated = loadAllDrafts()
-    setDrafts(updated)
+    setDrafts(loadAllDrafts())
     showToast(`Draft "${label}" saved.`, 'info')
   }
 
@@ -129,22 +129,27 @@ export default function TaskCapturePage() {
     setDrafts(loadAllDrafts())
   }
 
-  /* ---- export ---- */
-  function handleSubmit() {
+  /* ── Export ── */
+  function handleExport() {
     if (!taskName.trim() || !technicianName.trim()) {
-      showToast('Please fill in Task Name and Technician Name before submitting.', 'info')
+      showToast('Please fill in Task Name and Technician Name before exporting.', 'info')
       return
     }
+
     const payload = { taskName, technicianName, date, steps, references }
     const json = JSON.stringify(payload, null, 2)
     const blob = new Blob([json], { type: 'application/json' })
     const url = URL.createObjectURL(blob)
+    const fileName = `task-${taskName.replace(/\s+/g, '-').toLowerCase()}-${date}.json`
+
     const a = document.createElement('a')
     a.href = url
-    a.download = `task-${taskName.replace(/\s+/g, '-').toLowerCase()}-${date}.json`
+    a.download = fileName
     a.click()
     URL.revokeObjectURL(url)
-    showToast('Report exported as JSON.')
+
+    // Show the instructions modal after the file downloads
+    setExportedFileName(fileName)
   }
 
   return (
@@ -179,7 +184,6 @@ export default function TaskCapturePage() {
       {/* Main */}
       <main className="flex-1 p-8 lg:p-12 bg-surface">
         <div className="max-w-5xl mx-auto">
-          {/* Page title */}
           <div className="mb-10">
             <h1 className="font-headline text-[3.5rem] font-bold tracking-[-0.02em] text-on-surface leading-none mb-2">
               Task Capture
@@ -189,7 +193,6 @@ export default function TaskCapturePage() {
             </p>
           </div>
 
-          {/* Main card */}
           <div className="bg-surface-container-low rounded-xl p-8 lg:p-12 mb-8">
             <MetadataSection
               taskName={taskName}
@@ -221,14 +224,24 @@ export default function TaskCapturePage() {
               Save Draft
             </button>
             <button
-              className="bg-gradient-to-r from-primary to-primary-dim text-on-primary rounded-lg px-8 py-3 font-body font-medium shadow-[inset_0_1px_0_rgba(255,255,255,0.1)] hover:opacity-90 transition-opacity"
-              onClick={handleSubmit}
+              className="bg-gradient-to-r from-primary to-primary-dim text-on-primary rounded-lg px-8 py-3 font-body font-medium shadow-[inset_0_1px_0_rgba(255,255,255,0.1)] hover:opacity-90 transition-opacity flex items-center gap-2"
+              onClick={handleExport}
             >
+              <span className="material-symbols-outlined text-[1.0rem]">download</span>
               Export Report
             </button>
           </div>
         </div>
       </main>
+
+      {/* Export instructions modal */}
+      {exportedFileName && (
+        <ExportModal
+          fileName={exportedFileName}
+          taskName={taskName}
+          onClose={() => setExportedFileName(null)}
+        />
+      )}
 
       {/* Drafts drawer */}
       <DraftsDrawer
@@ -281,7 +294,7 @@ export default function TaskCapturePage() {
       {/* Toast */}
       {toast && (
         <div
-          className={`fixed bottom-6 left-1/2 -translate-x-1/2 z-50 px-6 py-3 rounded-full font-label text-sm shadow-sm transition-all flex items-center gap-2 ${
+          className={`fixed bottom-6 left-1/2 -translate-x-1/2 z-50 px-6 py-3 rounded-full font-label text-sm shadow-sm flex items-center gap-2 ${
             toast.type === 'success'
               ? 'bg-primary text-on-primary'
               : 'bg-surface-container-high text-on-surface'
