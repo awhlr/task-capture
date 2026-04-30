@@ -16,6 +16,9 @@ export default function ExportModal({ fileName, taskName, onClose }: Props) {
   // Build the subject line — replace {taskName} placeholder with the actual task name
   const subject = subjectFormat.replace('{taskName}', taskName || 'Task Name')
 
+  // Whether recipient contact details have been configured for this deployment
+  const hasRecipient = Boolean(recipientEmail)
+
   function handleCopy() {
     navigator.clipboard.writeText(subject)
     setCopied(true)
@@ -52,9 +55,15 @@ export default function ExportModal({ fileName, taskName, onClose }: Props) {
         {/* Body */}
         <div className="px-8 py-6">
           <p className="text-on-surface-variant text-sm font-body mb-5">
-            Your report has been saved to your downloads folder. Follow these
-            steps to deliver it to{' '}
-            <span className="font-semibold text-on-surface">{recipientName}</span>:
+            Your report has been saved to your downloads folder. Follow these steps to deliver it
+            {hasRecipient ? (
+              <>
+                {' '}to{' '}
+                <span className="font-semibold text-on-surface">{recipientName}</span>
+              </>
+            ) : (
+              ' to your supervisor'
+            )}:
           </p>
 
           {/* Instruction steps */}
@@ -92,31 +101,47 @@ export default function ExportModal({ fileName, taskName, onClose }: Props) {
             </div>
           </div>
 
-          {/* Recipient chip */}
-          <div className="flex items-center gap-2 bg-surface-container-low rounded-lg px-4 py-3 mb-6">
-            <span className="material-symbols-outlined text-primary text-[1.125rem]">mail</span>
-            <div className="min-w-0">
-              <p className="text-xs font-label text-on-surface-variant uppercase tracking-widest mb-0.5">
-                Send to
-              </p>
-              <p className="text-on-surface text-sm font-body font-medium truncate">
-                {recipientName} —{' '}
-                <span className="text-primary">{recipientEmail}</span>
-              </p>
+          {/* Recipient chip — only shown when contact details are configured */}
+          {hasRecipient ? (
+            <div className="flex items-center gap-2 bg-surface-container-low rounded-lg px-4 py-3 mb-6">
+              <span className="material-symbols-outlined text-primary text-[1.125rem]">mail</span>
+              <div className="min-w-0">
+                <p className="text-xs font-label text-on-surface-variant uppercase tracking-widest mb-0.5">
+                  Send to
+                </p>
+                <p className="text-on-surface text-sm font-body font-medium truncate">
+                  {recipientName} —{' '}
+                  <span className="text-primary">{recipientEmail}</span>
+                </p>
+              </div>
             </div>
-          </div>
+          ) : (
+            <div className="flex items-center gap-2 bg-surface-container-low rounded-lg px-4 py-3 mb-6">
+              <span className="material-symbols-outlined text-outline text-[1.125rem]">mail_lock</span>
+              <div className="min-w-0">
+                <p className="text-xs font-label text-on-surface-variant uppercase tracking-widest mb-0.5">
+                  Send to
+                </p>
+                <p className="text-on-surface-variant text-sm font-body italic">
+                  Recipient not configured — contact your administrator
+                </p>
+              </div>
+            </div>
+          )}
 
           {/* Actions */}
           <div className="flex gap-3">
+            {hasRecipient && (
+              <button
+                className="flex-1 flex items-center justify-center gap-2 bg-gradient-to-r from-primary to-primary-dim text-on-primary rounded-lg px-4 py-2.5 font-body font-medium text-sm hover:opacity-90 transition-opacity"
+                onClick={handleMailto}
+              >
+                <span className="material-symbols-outlined text-[1.0rem]">open_in_new</span>
+                Open Email Client
+              </button>
+            )}
             <button
-              className="flex-1 flex items-center justify-center gap-2 bg-gradient-to-r from-primary to-primary-dim text-on-primary rounded-lg px-4 py-2.5 font-body font-medium text-sm hover:opacity-90 transition-opacity"
-              onClick={handleMailto}
-            >
-              <span className="material-symbols-outlined text-[1.0rem]">open_in_new</span>
-              Open Email Client
-            </button>
-            <button
-              className="flex-1 bg-secondary-container text-on-secondary-container rounded-lg px-4 py-2.5 font-body font-medium text-sm hover:bg-secondary-dim hover:text-white transition-colors"
+              className={`flex-1 bg-secondary-container text-on-secondary-container rounded-lg px-4 py-2.5 font-body font-medium text-sm hover:bg-secondary-dim hover:text-white transition-colors`}
               onClick={onClose}
             >
               Got it

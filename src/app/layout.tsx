@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import './globals.css'
 
 export const metadata: Metadata = {
-  title: 'SVT Task Capture',
+  title: 'Task Capture',
   description: 'Log execution steps and references for field verification.',
 }
 

@@ -157,7 +157,7 @@ export default function TaskCapturePage() {
       {/* Top bar */}
       <header className="bg-surface sticky top-0 z-20 flex justify-between items-center px-6 py-4 border-b border-outline-variant/20 shrink-0">
         <span className="text-lg font-bold tracking-tighter text-on-surface font-headline">
-          Servo Valve Technology
+          {/* Company Name Redacted */}
         </span>
         <div className="flex items-center gap-3">
           <button

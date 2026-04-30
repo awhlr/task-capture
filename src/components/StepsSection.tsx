@@ -33,6 +33,12 @@ function StepCard({
   const stepNumber = String(index + 1).padStart(2, '0')
   const hasContent = step.description.trim().length > 0
 
+  function handleTextareaInput(e: React.FormEvent<HTMLTextAreaElement>) {
+    const el = e.currentTarget
+    el.style.height = 'auto'
+    el.style.height = `${el.scrollHeight}px`
+  }
+
   function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0]
     if (!file) return
@@ -60,12 +66,19 @@ function StepCard({
           {isEditing ? (
             <textarea
               autoFocus
-              className="ds-input w-full bg-transparent border-none p-0 text-[1.0rem] text-on-surface resize-none focus:ring-0"
+              className="ds-input w-full bg-transparent border-none p-0 text-[1.0rem] text-on-surface resize-none overflow-hidden focus:ring-0"
               placeholder="Describe the action taken..."
-              rows={2}
+              rows={1}
               value={step.description}
               onChange={(e) => onUpdate(step.id, 'description', e.target.value)}
+              onInput={handleTextareaInput}
               onBlur={() => setIsEditing(false)}
+              ref={(el) => {
+                if (el) {
+                  el.style.height = 'auto'
+                  el.style.height = `${el.scrollHeight}px`
+                }
+              }}
             />
           ) : (
             <p

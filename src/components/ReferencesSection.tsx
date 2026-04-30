@@ -1,21 +1,40 @@
 'use client'
 
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import type { Reference } from '@/types'
+import {
+  validateDocInput,
+  DOCUMENT_TYPES,
+  DEPARTMENTS,
+  DOC_PREFIX,
+  type Suggestion,
+  type ValidationState,
+} from '@/config/documents'
 
-// SVT Document ID: e.g. SVT-SOP-QC-001
-const DOCUMENT_ID_REGEX = /^[A-Z]{2,10}-[A-Z]{2,10}-[A-Z]{2,10}-\d{3,6}$/
+// ── Suggestion chip ────────────────────────────────────────────────────────────
 
-// SharePoint URLs
-const SHAREPOINT_REGEX = /^https?:\/\/[a-zA-Z0-9-]+\.sharepoint\.com\/.+/
-
-function classifyReference(value: string): Reference['type'] | null {
-  const trimmed = value.trim()
-  if (!trimmed) return null
-  if (DOCUMENT_ID_REGEX.test(trimmed)) return 'document'
-  if (SHAREPOINT_REGEX.test(trimmed)) return 'sharepoint'
-  return null
+function SuggestionChip({
+  code,
+  label,
+  onClick,
+}: {
+  code: string
+  label: string
+  onClick: () => void
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-surface-container border border-outline-variant/30 text-xs font-label hover:bg-primary/10 hover:border-primary/30 hover:text-primary transition-colors"
+    >
+      <span className="font-semibold text-on-surface">{code}</span>
+      <span className="text-on-surface-variant/80">{label}</span>
+    </button>
+  )
 }
+
+// ── Reference chip (added tags) ────────────────────────────────────────────────
 
 function ReferenceChip({
   reference,
@@ -52,6 +71,120 @@ function ReferenceChip({
   )
 }
 
+// ── Inline feedback ────────────────────────────────────────────────────────────
+
+function InlineFeedback({
+  validation,
+  onSuggestionClick,
+}: {
+  validation: ValidationState
+  onSuggestionClick: (code: string, segment: 'type' | 'department') => void
+}) {
+  if (validation.status === 'empty') {
+    return (
+      <p className="text-on-surface-variant text-[0.75rem] font-label">
+        Format:{' '}
+        <span className="text-primary font-medium">
+          {DOC_PREFIX}-TYPE-DEPT-000_Document_Name
+        </span>
+        {' '}or a SharePoint URL · Press Enter or click Add
+      </p>
+    )
+  }
+
+  if (validation.status === 'doc-valid') {
+    return (
+      <p className="flex items-center gap-1.5 text-[0.75rem] font-label text-on-surface-variant">
+        <span className="material-symbols-outlined text-[1.0rem] text-primary">check_circle</span>
+        <span className="text-primary font-semibold">{validation.typeLabel}</span>
+        <span className="text-outline">·</span>
+        <span>{validation.deptLabel}</span>
+        <span className="text-outline">·</span>
+        <span>#{validation.number}</span>
+        {validation.name && (
+          <>
+            <span className="text-outline">·</span>
+            <span className="italic">{validation.name.replace(/_/g, ' ')}</span>
+          </>
+        )}
+      </p>
+    )
+  }
+
+  if (validation.status === 'url-valid') {
+    return (
+      <p className="flex items-center gap-1.5 text-[0.75rem] font-label text-on-surface-variant">
+        <span className="material-symbols-outlined text-[1.0rem] text-primary">check_circle</span>
+        Valid SharePoint URL
+      </p>
+    )
+  }
+
+  if (validation.status === 'url-invalid') {
+    return (
+      <p className="flex items-center gap-1 text-error text-[0.75rem] font-body">
+        <span className="material-symbols-outlined text-[1.0rem]">error</span>
+        {validation.message}
+      </p>
+    )
+  }
+
+  if (validation.status === 'doc-error') {
+    return (
+      <div className="space-y-2">
+        <p className="flex items-center gap-1 text-error text-[0.75rem] font-body">
+          <span className="material-symbols-outlined text-[1.0rem]">error</span>
+          {validation.message}
+        </p>
+        {validation.suggestions && validation.suggestions.length > 0 && (
+          <div className="flex flex-wrap gap-1.5">
+            {validation.suggestions.map((s) => (
+              <SuggestionChip
+                key={s.code}
+                code={s.code}
+                label={s.label}
+                onClick={() =>
+                  onSuggestionClick(
+                    s.code,
+                    validation.segment === 'type' ? 'type' : 'department'
+                  )
+                }
+              />
+            ))}
+          </div>
+        )}
+      </div>
+    )
+  }
+
+  if (validation.status === 'doc-incomplete') {
+    return (
+      <div className="space-y-2">
+        <p className="flex items-center gap-1.5 text-on-surface-variant text-[0.75rem] font-label">
+          <span className="material-symbols-outlined text-[1.0rem] text-outline">info</span>
+          {validation.hint}
+        </p>
+        {validation.suggestions && validation.suggestions.length > 0 && validation.segment && (
+          <div className="flex flex-wrap gap-1.5">
+            {validation.suggestions.map((s) => (
+              <SuggestionChip
+                key={s.code}
+                code={s.code}
+                label={s.label}
+                onClick={() => onSuggestionClick(s.code, validation.segment!)}
+              />
+            ))}
+          </div>
+        )}
+      </div>
+    )
+  }
+
+  return null
+}
+
+// ── Main component ─────────────────────────────────────────────────────────────
+
 interface Props {
   references: Reference[]
   onAdd: (ref: Reference) => void
@@ -60,47 +193,74 @@ interface Props {
 
 export default function ReferencesSection({ references, onAdd, onRemove }: Props) {
   const [input, setInput] = useState('')
-  const [error, setError] = useState<string | null>(null)
+  const [submitError, setSubmitError] = useState<string | null>(null)
+  const inputRef = useRef<HTMLInputElement>(null)
+
+  // Derived live validation — recomputed on every render, no state needed
+  const validation: ValidationState = validateDocInput(input)
 
   function handleAdd() {
     const trimmed = input.trim()
     if (!trimmed) return
 
-    const type = classifyReference(trimmed)
-    if (!type) {
-      setError(
-        'Invalid format. Use a Document ID (e.g. SVT-SOP-QC-001) or a SharePoint URL (https://….sharepoint.com/…).'
-      )
+    if (validation.status !== 'doc-valid' && validation.status !== 'url-valid') {
+      // Trigger submit-time error nudge (the inline feedback already shows the issue)
+      setSubmitError('Fix the format issues above before adding.')
       return
     }
 
     const isDuplicate = references.some((r) => r.value === trimmed)
     if (isDuplicate) {
-      setError('This reference has already been added.')
+      setSubmitError('This reference has already been added.')
       return
     }
 
     onAdd({
       id: `${Date.now()}-${Math.random()}`,
       value: trimmed,
-      type,
+      type: validation.status === 'url-valid' ? 'sharepoint' : 'document',
     })
     setInput('')
-    setError(null)
+    setSubmitError(null)
   }
 
   function handleKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
     if (e.key === 'Enter') handleAdd()
     if (e.key === 'Escape') {
       setInput('')
-      setError(null)
+      setSubmitError(null)
     }
   }
 
   function handleChange(e: React.ChangeEvent<HTMLInputElement>) {
     setInput(e.target.value)
-    if (error) setError(null)
+    if (submitError) setSubmitError(null)
   }
+
+  /**
+   * Click-to-complete: replaces the type or department segment with the
+   * chosen suggestion code and moves the cursor back to the input.
+   */
+  function handleSuggestionClick(code: string, segment: 'type' | 'department') {
+    const parts = input.split('-')
+    let next = ''
+    if (segment === 'type') {
+      next = `${DOC_PREFIX}-${code}-`
+    } else {
+      const type = parts[1] ?? ''
+      next = `${DOC_PREFIX}-${type}-${code}-`
+    }
+    setInput(next)
+    setSubmitError(null)
+    // Restore focus so the user can keep typing
+    setTimeout(() => {
+      inputRef.current?.focus()
+      const len = next.length
+      inputRef.current?.setSelectionRange(len, len)
+    }, 0)
+  }
+
+  const isValid = validation.status === 'doc-valid' || validation.status === 'url-valid'
 
   return (
     <div>
@@ -108,41 +268,54 @@ export default function ReferencesSection({ references, onAdd, onRemove }: Props
         Document References
       </h3>
 
-      <div className="relative group max-w-2xl mb-2">
-        <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
-          <span className="material-symbols-outlined text-outline text-[1.25rem]">link</span>
+      <div className="max-w-2xl">
+        {/* Input row */}
+        <div className="relative group mb-2">
+          <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
+            <span className="material-symbols-outlined text-outline text-[1.25rem]">link</span>
+          </div>
+          <input
+            ref={inputRef}
+            className="ds-input w-full bg-surface-container-highest border-none rounded p-4 pl-12 pr-24 text-[1.0rem] text-on-surface focus:bg-primary-container transition-colors"
+            placeholder={`SharePoint URL or ${DOC_PREFIX}-SOP-ENG-001_Document_Name`}
+            type="text"
+            value={input}
+            onChange={handleChange}
+            onKeyDown={handleKeyDown}
+          />
+          {/* Left accent bar on focus */}
+          <div className="absolute left-0 top-0 bottom-0 w-[2px] bg-primary opacity-0 group-focus-within:opacity-100 transition-opacity rounded-l" />
+          {/* Valid indicator */}
+          {isValid && (
+            <span className="absolute right-16 top-1/2 -translate-y-1/2 material-symbols-outlined text-primary text-[1.125rem]">
+              check_circle
+            </span>
+          )}
+          <button
+            className="absolute right-3 top-1/2 -translate-y-1/2 bg-gradient-to-r from-primary to-primary-dim text-on-primary rounded px-3 py-1 text-sm font-label font-medium hover:opacity-90 transition-opacity"
+            onClick={handleAdd}
+          >
+            Add
+          </button>
         </div>
-        <input
-          className="ds-input w-full bg-surface-container-highest border-none rounded p-4 pl-12 pr-24 text-[1.0rem] text-on-surface focus:bg-primary-container transition-colors"
-          placeholder="Paste SharePoint link or Document ID (e.g. SVT-SOP-QC-001)…"
-          type="text"
-          value={input}
-          onChange={handleChange}
-          onKeyDown={handleKeyDown}
-        />
-        <div className="absolute left-0 top-0 bottom-0 w-[2px] bg-primary opacity-0 group-focus-within:opacity-100 transition-opacity rounded-l" />
-        <button
-          className="absolute right-3 top-1/2 -translate-y-1/2 bg-gradient-to-r from-primary to-primary-dim text-on-primary rounded px-3 py-1 text-sm font-label font-medium hover:opacity-90 transition-opacity"
-          onClick={handleAdd}
-        >
-          Add
-        </button>
+
+        {/* Dynamic inline feedback */}
+        <div className="mb-4 min-h-[1.5rem]">
+          {submitError ? (
+            <p className="flex items-center gap-1 text-error text-[0.75rem] font-body">
+              <span className="material-symbols-outlined text-[1.0rem]">error</span>
+              {submitError}
+            </p>
+          ) : (
+            <InlineFeedback
+              validation={validation}
+              onSuggestionClick={handleSuggestionClick}
+            />
+          )}
+        </div>
       </div>
 
-      {error && (
-        <p className="text-error text-[0.75rem] font-body mb-3 flex items-center gap-1">
-          <span className="material-symbols-outlined text-[1.0rem]">error</span>
-          {error}
-        </p>
-      )}
-
-      <p className="text-on-surface-variant text-[0.75rem] font-label mb-4">
-        Accepted: Document IDs like <span className="text-primary font-medium">SVT-SOP-QC-001</span>
-        {' '}or SharePoint URLs like{' '}
-        <span className="text-primary font-medium">https://org.sharepoint.com/…</span>
-        {' '}· Press Enter or click Add
-      </p>
-
+      {/* Added references */}
       {references.length > 0 && (
         <div className="flex flex-wrap gap-3 mt-2">
           {references.map((ref) => (
